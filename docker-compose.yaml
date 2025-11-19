@@ -1,0 +1,118 @@
+services:
+  keycloak-db:
+    image: postgres:16
+    container_name: keycloak-db
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak
+    volumes:
+      - keycloak-data:/var/lib/postgresql/data
+    networks:
+      - freshsports-network
+      
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.2
+    container_name: keycloak
+    command:
+      - start-dev
+      - --import-realm
+    env_file:
+      - ./keycloak/.env
+    depends_on:
+      - keycloak-db
+    environment:
+      - KEYCLOAK_IMPORT=/opt/keycloak/data/import/realm-export.json
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json
+    networks:
+      - freshsports-network
+  
+  nats:
+    image: nats:2.10
+    container_name: nats
+    ports:
+      - "4222:4222"
+    networks:
+      - freshsports-network
+  
+  mongo-merchant:
+    image: mongo:7
+    container_name: mongo-merchant
+    ports:
+      - "27017:27017"
+    volumes:
+      - merchant-db-data:/data/db
+    networks:
+      - freshsports-network
+
+  mongo-customer:
+    image: mongo:7
+    container_name: mongo-customer
+    ports:
+      - "27018:27017"
+    volumes:
+      - customer-db-data:/data/db
+    networks:
+      - freshsports-network
+
+  mongo-finserv:
+    image: mongo:7
+    container_name: mongo-finserv
+    ports:
+      - "27019:27017"
+    volumes:
+      - finserv-db-data:/data/db
+    networks:
+      - freshsports-network
+
+  customer-service:
+    build:
+      context: ./customer
+    ports:
+      - "3000:3000"
+    env_file:
+     - ./customer/.env
+    depends_on:
+      - nats
+      - mongo-customer
+    networks:
+      - freshsports-network
+
+  merchant-service:
+    build:
+      context: ./merchant
+    ports:
+      - "3001:3000"
+    env_file:
+     - ./merchant/.env
+    depends_on:
+      - nats
+      - mongo-merchant
+    networks:
+      - freshsports-network
+
+  finserv-service:
+    build:
+      context: ./admin
+    ports:
+      - "3002:3000"
+    env_file:
+     - ./admin/.env
+    depends_on:
+      - nats
+      - mongo-finserv
+    networks:
+      - freshsports-network
+
+networks:
+  freshsports-network:
+    driver: bridge
+
+volumes:
+  keycloak-data:
+  merchant-db-data:
+  customer-db-data:
+  finserv-db-data:
